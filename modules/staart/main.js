@@ -117,8 +117,13 @@ class RollPanel extends ApplicationV2 {
       + `<div class="row action"><span></span><div class="name">Hit die</div><span></span><span></span><span></span><span></span>
          <div class="dmgbox"><button class="dmg" data-action="other" data-key="hitdie">Roll</button></div></div>`;
 
+    // HP: effectiveMax учитывает временный максимум
+    const hp = s.attributes.hp;
+    const hpBar = `<div class="hp"><div class="fill" style="width:${hp.pct}%"></div>
+      <span>HP ${hp.value} / ${hp.effectiveMax}${hp.temp ? ` <small>+${hp.temp} temp</small>` : ""}</span></div>`;
+
     const on = tab => this.tab === tab ? " on" : "";
-    return `
+    return `${hpBar}
       <div class="tabs">
         <button class="${on("actions")}" data-action="setTab" data-key="actions">Actions</button>
         <button class="${on("skills")}" data-action="setTab" data-key="skills">Skills</button>
