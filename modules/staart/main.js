@@ -68,7 +68,7 @@ class RollPanel extends ApplicationV2 {
     // ===== Skills: характеристики, спасы, навыки =====
     const abil = kind => Object.keys(CONFIG.DND5E.abilities).map(k => {
       const v = kind === "check" ? s.abilities[k].mod : s.abilities[k].save.value;
-      return `<button data-action="${kind}" data-key="${k}">${k.toUpperCase()}<small>${fmt(v)}</small></button>`;
+      return `<button data-action="${kind}" data-key="${k}" title="${CONFIG.DND5E.abilities[k].label} ${kind}">${fmt(v)}</button>`;
     }).join("");
     const skills = Object.entries(s.skills)
       .map(([k, sk]) => ({ k, label: CONFIG.DND5E.skills[k]?.label ?? k, total: sk.total }))
@@ -130,7 +130,8 @@ class RollPanel extends ApplicationV2 {
       </div>
       <div class="tab actions${on("actions")}">${weapons}${spellGroups}<div class="head">Other</div>${other}</div>
       <div class="tab${on("skills")}">
-        <div class="abil"><div class="lbl">Check</div>${abil("check")}<div class="lbl">Save</div>${abil("save")}</div>
+        <div class="abil"><span></span>${Object.keys(CONFIG.DND5E.abilities).map(k => `<div class="lbl top">${k.toUpperCase()}</div>`).join("")}
+          <div class="lbl">Check</div>${abil("check")}<div class="lbl">Save</div>${abil("save")}</div>
         ${skills}
       </div>`;
   }
