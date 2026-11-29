@@ -16,7 +16,7 @@ assert.equal(fuzzy("xyz", "fire bolt"), null);
 assert.ok(s("cw", "cure wounds") > s("cw", "cloak of wonder"));
 
 // подпись и описание — ниже названия
-assert.equal(match(rec("fireball", "3rd level · evocation"), "evocation").score, 0.3);
+assert.equal(match(rec("fireball", "3rd level, evocation"), "evocation").score, 0.3);
 assert.equal(match(rec("shield", "", "you gain +5 to ac"), "gain ac").snip, "gain");
 assert.equal(match(rec("shield", "", "ac"), "ac"), null); // описание только с 3 букв
 assert.ok(match(rec("fire bolt"), "fire").score > match(rec("x", "", "fire"), "fire").score);

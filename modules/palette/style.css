@@ -21,6 +21,7 @@
 #lab-palette li.sel { background:var(--sel-bg); border-color:var(--sel); }
 #lab-palette li.note, #lab-palette li.note:hover { background:none; color:var(--dim); justify-content:center; padding:12px; cursor:default; }
 #lab-palette img { width:24px; height:24px; flex:none; border:0; border-radius:3px; object-fit:cover; }
+#lab-palette li > i { width:24px; flex:none; text-align:center; font-size:16px; color:var(--dim); }
 #lab-palette .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #lab-palette .name small { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
 #lab-palette mark { background:none; color:var(--sel); font-weight:bold; }
@@ -32,3 +33,11 @@
 #lab-palette button:hover { border-color:var(--sel); }
 /* выбранная кнопка выбранной строки — то, что сделает Enter */
 #lab-palette button.on { background:var(--sel); border-color:var(--sel); color:#1a1a1a; }
+/* футер: слева «Clear history» ссылкой (только когда есть история), справа подсказка про Tab */
+#lab-palette footer { display:flex; align-items:center; gap:8px; padding:6px 12px; border-top:1px solid var(--line); color:var(--dim); font-size:11px; }
+#lab-palette footer span { margin-left:auto; }
+#lab-palette footer .link { height:auto; padding:0; border:0; font-size:11px; color:var(--sel); text-decoration:underline; }
+#lab-palette footer .link:hover { color:var(--text); }
+#lab-palette input::placeholder { color:var(--dim); opacity:0.6; }
+#lab-palette footer .link[hidden] { display:none; }
+#lab-palette ul:empty { display:none; }
