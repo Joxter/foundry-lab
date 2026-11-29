@@ -43,5 +43,6 @@ Foundry — приложение из `/Applications`. Node-сборка той 
 - `staart` — панель бросков для Staart: правая кнопка по нему в списке актёров → Roll panel,
   закрыть крестиком. У остальных игроков пункта нет, им не мешает.
 - `palette` — поиск по Cmd/Ctrl+K (переназначается в Configure Controls): свой персонаж (выбранный токен
-  или назначенный персонаж), мир, компендиумы. Enter — действие (бросок, `use()`), Shift/Cmd+Enter —
-  с преимуществом/помехой, Alt+Enter — лист или справка. Проверка поиска: `node modules/palette/search.test.mjs`.
+  или назначенный персонаж), мир, компендиумы. У строки кнопки действий (Cast, Attack, Damage, Info; Roll, Adv,
+  Dis…): ↑↓ — строка, Tab / Shift+Tab — кнопка, Enter — нажать. Shift/Cmd — с преимуществом/помехой.
+  Проверка поиска: `node modules/palette/search.test.mjs`.

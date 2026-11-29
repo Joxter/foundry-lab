@@ -24,9 +24,11 @@
 #lab-palette .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #lab-palette .name small { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
 #lab-palette mark { background:none; color:var(--sel); font-weight:bold; }
-#lab-palette .hint { flex:none; color:var(--dim); font-size:11px; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lab-palette .hint { flex:none; color:var(--dim); font-size:11px; max-width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #lab-palette button {
   all:unset; box-sizing:border-box; flex:none; height:22px; padding:0 8px; cursor:pointer;
   border:1px solid var(--edge); border-radius:4px; color:var(--text); font-size:12px;
 }
 #lab-palette button:hover { border-color:var(--sel); }
+/* выбранная кнопка выбранной строки — то, что сделает Enter */
+#lab-palette button.on { background:var(--sel); border-color:var(--sel); color:#1a1a1a; }

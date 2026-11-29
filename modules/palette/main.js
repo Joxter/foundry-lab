@@ -40,7 +40,8 @@ async function openUuid(uuid) {
 }
 
 // --- записи ---
-// { id, name, img, hint, tier, html, use(mode)?, open()?, buttons?: [[подпись, fn(mode)]] }
+// { id, name, img, hint, tier, html, source?, actions: [[подпись, fn(mode), keep?]] }
+// actions — кнопки строки, первая — основное действие. keep — палитра не закрывается (Attack, потом Damage).
 // prep добавляет поля для поиска; html (описание) превращается в text.
 
 function prep(e) {
@@ -52,16 +53,19 @@ function prep(e) {
   return e;
 }
 
-const docEntry = (d, tier, hint, html) => ({ id: d.uuid, name: d.name, img: d.img, hint, tier, html, open: () => openUuid(d.uuid) });
-const pageEntry = (p, tier, hint) => ({ id: p.uuid, name: p.name, img: "icons/svg/book.svg", hint, tier, html: p.text?.content, open: () => openUuid(p.uuid) });
+const info = uuid => ["Info", () => openUuid(uuid)];
+// key — тип и название: по нему свой предмет прячет такой же из мира и компендиумов
+const docEntry = (d, tier, hint, html) => ({ id: d.uuid, key: `${d.type}:${d.name.toLowerCase()}`, name: d.name, img: d.img,
+  hint, tier, html, actions: [info(d.uuid)] });
+const pageEntry = (p, tier, hint) => ({ id: p.uuid, name: p.name, img: "icons/svg/book.svg", hint, tier, html: p.text?.content, actions: [info(p.uuid)] });
 
 // Свой персонаж: броски d20, затем все предметы (инвентарь, умения, спелы)
 function ownEntries(actor) {
   if (!actor?.system?.abilities) return [];
   const s = actor.system, out = [];
   const d20 = (id, name, hint, img, roll, ref) => out.push({
-    id, name, hint, img, tier: TIER.own, use: roll, open: ref && (() => openUuid(ref)),
-    buttons: [["▼", () => roll(-1)], ["▲", () => roll(1)]],
+    id, name, hint, img, tier: TIER.own, source: ref,
+    actions: [["Roll", roll], ["Adv", () => roll(1)], ["Dis", () => roll(-1)], ...ref ? [info(ref)] : []],
   });
 
   for (const [k, sk] of Object.entries(s.skills ?? {})) {
@@ -80,7 +84,7 @@ function ownEntries(actor) {
   d20("other:conc", "Concentration", "Roll", "icons/svg/d20.svg", m => actor.rollConcentration(adv(m), NO_DIALOG));
   d20("other:death", "Death save", "Roll", "icons/svg/d20.svg", m => actor.rollDeathSave(adv(m), NO_DIALOG));
   out.push({ id: "other:hitdie", name: "Hit die", hint: "Roll", img: "icons/svg/d20.svg", tier: TIER.own,
-    use: () => actor.rollHitDie({}, NO_DIALOG) });
+    actions: [["Roll", () => actor.rollHitDie({}, NO_DIALOG)]] });
 
   // Спел, выданный умением (Mage Hand от Legerdemain), лежит рядом с обычной копией. Оставляем выданную,
   // обычную прячем — как в staart.
@@ -91,11 +95,13 @@ function ownEntries(actor) {
     const acts = item.system.activities;
     const atk = acts?.getByType("attack")[0];
     const dmg = atk ?? acts?.find(a => a.damage?.parts?.length);
-    const buttons = [];
-    if (atk) buttons.push(["Attack", m => atk.rollAttack(adv(m), NO_DIALOG)]);
-    if (dmg) buttons.push(["Damage", () => dmg.rollDamage({}, NO_DIALOG)]);
+    const actions = [];
+    if (acts?.size) actions.push([item.type === "spell" ? "Cast" : "Use", () => item.use()]);
+    if (atk) actions.push(["Attack", m => atk.rollAttack(adv(m), NO_DIALOG), true]);
+    if (dmg) actions.push(["Damage", () => dmg.rollDamage({}, NO_DIALOG)]);
+    actions.push(["Info", () => item.sheet.render(true)]);
     out.push({ ...docEntry(item, TIER.own, itemHint(item), item.system.description?.value),
-      use: acts?.size ? () => item.use() : null, open: () => item.sheet.render(true), buttons });
+      actions, source: item._stats?.compendiumSource });
   }
   return out;
 }
@@ -141,7 +147,10 @@ const loadPacks = () => packsLoading ??= Promise.all(game.packs
 // Свои и мировые записи пересобираются при следующем открытии, если что-то поменялось или сменился персонаж.
 // Пока окно открыто, ищем по старым: хуки в бою срабатывают постоянно.
 
-let local = [], stale = true, localActor = null, remote = [];
+// covered — что уже есть у персонажа: откуда взяты свои записи (страница правил навыка, спел в компендиуме)
+// и тип+название своих предметов (ссылки на источник может не быть или она ведёт в другой пак).
+// Такие записи мира и компендиумов не показываем: своя открывает то же кнопкой Info.
+let local = [], stale = true, localActor = null, remote = [], covered = new Set();
 // Выбранный токен → назначенный персонаж → единственный свой персонаж (не у мастера: ему принадлежат все)
 const actorNow = () => {
   const own = game.user.isGM ? [] : game.actors.filter(a => a.type === "character" && a.isOwner);
@@ -153,6 +162,8 @@ function refreshLocal() {
   stale = false;
   localActor = actor;
   local = [...ownEntries(actor), ...worldEntries()].map(prep);
+  const own = local.filter(e => e.tier === TIER.own);
+  covered = new Set([...own.map(e => e.source), ...own.map(e => e.key)].filter(Boolean));
 }
 for (const doc of ["Actor", "Item", "JournalEntry", "JournalEntryPage"]) {
   for (const op of ["create", "update", "delete"]) Hooks.on(op + doc, () => { stale = true; });
@@ -163,7 +174,7 @@ const remember = id => game.settings.set(ID, "recent", [id, ...recent().filter(x
 
 function search(raw) {
   const q = raw.trim().toLowerCase();
-  const all = local.concat(remote);
+  const all = local.concat(remote).filter(e => e.tier === TIER.own || !(covered.has(e.id) || covered.has(e.key)));
   if (!q) return recent().map(id => all.find(e => e.id === id)).filter(Boolean).map(e => ({ e }));
   const qs = variants(q), rec = new Set(recent()), res = [];
   for (const e of all) {
@@ -190,37 +201,49 @@ const snippet = (e, w) => {
   return (a ? "…" : "") + mark(e.text.slice(a, i + 80), [[i - a, i - a + w.length]]);
 };
 
-let dialog, input, list, results = [], sel = 0;
+let dialog, input, list, results = [], sel = 0, act = 0; // выбранная строка и кнопка в ней
 
 function render() {
   const q = input.value.trim();
   results = search(q);
-  sel = 0;
+  sel = act = 0;
   const noActor = localActor ? "" : `<li class="note">No character: select a token or assign one in User Configuration</li>`;
   const clear = !q && results.length ? `<li class="note"><button tabindex="-1" data-clear>Clear history</button></li>` : "";
   list.innerHTML = noActor + (results.map(({ e, m }, i) => `<li data-i="${i}"${i ? "" : ' class="sel"'}>
     <img src="${esc(e.img ?? "icons/svg/book.svg")}" loading="lazy">
     <div class="name">${mark(e.name, m?.hits)}${m?.snip ? `<small>${snippet(e, m.snip)}</small>` : ""}</div>
     <span class="hint">${esc(e.hint ?? "")}</span>
-    ${(e.buttons ?? []).map(([label], b) => `<button tabindex="-1" data-b="${b}">${label}</button>`).join("")}
+    ${e.actions.map(([label], b) => `<button tabindex="-1" data-b="${b}"${i || b ? "" : ' class="on"'}>${label}</button>`).join("")}
   </li>`).join("") + clear || `<li class="note">${q ? "Nothing found" : "Type to search: spells, items, skills, rules, monsters"}</li>`);
 }
 
-function move(d) {
-  if (!results.length) return;
-  const rows = list.querySelectorAll("li[data-i]");
-  rows[sel].classList.remove("sel");
-  sel = (sel + d + results.length) % results.length;
-  rows[sel].classList.add("sel");
-  rows[sel].scrollIntoView({ block: "nearest" });
+// Подсветка выбранной строки и кнопки в ней
+function paint(on) {
+  const row = list.querySelector(`li[data-i="${sel}"]`);
+  row.classList.toggle("sel", on);
+  row.querySelectorAll("button")[act].classList.toggle("on", on);
+  if (on) row.scrollIntoView({ block: "nearest" });
 }
 
-// Enter / клик: основное действие и закрыть. Alt — открыть лист или справку вместо действия.
-function run(e, ev) {
+// ↑↓ — строка (по кругу, кнопка снова первая), Tab / Shift+Tab — кнопка в строке
+function move(dRow, dAct) {
+  if (!results.length) return;
+  paint(false);
+  if (dRow) {
+    sel = (sel + dRow + results.length) % results.length;
+    act = 0;
+  }
+  act = Math.max(0, Math.min(act + dAct, results[sel].e.actions.length - 1));
+  paint(true);
+}
+
+// Enter или клик по кнопке. Shift — с преимуществом, Ctrl/Cmd — с помехой (для Roll и Attack).
+function run(e, i, ev) {
+  const [, fn, keep] = e.actions[i];
   remember(e.id);
-  dialog.close();
-  if (ev.altKey || !e.use) e.open?.();
-  else e.use(modeOf(ev));
+  if (keep) input.focus();
+  else dialog.close();
+  fn(modeOf(ev));
 }
 
 function toggle() {
@@ -260,13 +283,15 @@ Hooks.once("ready", () => {
       dialog.close();
     } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
-      move(ev.key === "ArrowDown" ? 1 : -1);
+      move(ev.key === "ArrowDown" ? 1 : -1, 0);
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      move(0, ev.shiftKey ? -1 : 1);
     } else if (ev.key === "Enter" && results[sel]) {
       ev.preventDefault();
-      run(results[sel].e, ev);
+      run(results[sel].e, act, ev);
     }
   });
-  // Кнопки (Attack, Damage, ▼ ▲) окно не закрывают: можно атаку, затем урон
   list.addEventListener("click", async ev => {
     if (ev.target.closest("[data-clear]")) {
       await game.settings.set(ID, "recent", []);
@@ -275,11 +300,8 @@ Hooks.once("ready", () => {
     }
     const li = ev.target.closest("li[data-i]");
     if (!li) return;
-    const { e } = results[li.dataset.i], b = ev.target.closest("button");
-    if (!b) return run(e, ev);
-    remember(e.id);
-    e.buttons[b.dataset.b][1](modeOf(ev));
-    input.focus();
+    const b = ev.target.closest("button");
+    run(results[li.dataset.i].e, b ? Number(b.dataset.b) : 0, ev); // клик по строке — первая кнопка
   });
   dialog.addEventListener("click", ev => ev.target === dialog && dialog.close()); // клик по фону
 });
