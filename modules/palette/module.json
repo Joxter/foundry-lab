@@ -1,0 +1,37 @@
+{
+  "id": "lab-palette",
+  "title": "Search palette (lab)",
+  "description": "Поиск в стиле Cmd+K: свой персонаж (навыки, спасы, предметы, спелы), мир, компендиумы dnd5e. Нечёткий поиск, броски и быстрые кнопки Attack/Damage.",
+  "version": "0.0.1",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system"
+      }
+    ]
+  },
+  "esmodules": [
+    "main.js"
+  ],
+  "styles": [
+    "style.css"
+  ],
+  "url": "https://github.com/Joxter/foundry-lab",
+  "manifest": "https://raw.githubusercontent.com/Joxter/foundry-lab/master/modules/palette/module.json",
+  "download": "https://github.com/Joxter/foundry-lab/releases/download/palette-v0.0.1/palette.zip",
+  "flags": {
+    "hotReload": {
+      "extensions": [
+        "js",
+        "css",
+        "hbs",
+        "json"
+      ]
+    }
+  }
+}
