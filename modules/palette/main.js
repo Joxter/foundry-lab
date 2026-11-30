@@ -21,7 +21,7 @@ const LIMIT = 50,
 
 // Добавка к баллу совпадения по источнику. Точное имя из компендиума (≈1.1) обгоняет слабое совпадение
 // у себя (0.2…0.5 + 0.6), но любое хорошее совпадение у себя выше компендиума. Таблица — notes/palette.md.
-const TIER = { own: 0.6, world: 0.3, settings: 0.2, pack: 0.1, bestiary: 0 };
+const TIER = { own: 0.6, world: 0.3, pack: 0.1, bestiary: 0 };
 
 // Компендиумы, которые только засоряют выдачу; при правилах 2024 — ещё и паки SRD 5.1
 const SKIP = new Set([
@@ -223,67 +223,6 @@ function worldEntries() {
   return out;
 }
 
-// Настройки Foundry — те же, что пользователь видит в окне настроек. Open — окно настроек с фильтром по названию
-// (встроенный поиск окна, переживает перерисовку), меню — своё окно. Галочки без перезагрузки — ещё кнопка On/Off.
-function settingEntries() {
-  const out = [],
-    canWorld = game.user.can("SETTINGS_MODIFY");
-  const where = (ns) =>
-    ns === "core"
-      ? "Core"
-      : game.system.id === ns
-        ? game.system.title
-        : (game.modules.get(ns)?.title ?? ns);
-  for (const m of game.settings.menus.values()) {
-    if (m.restricted && !canWorld) continue;
-    out.push({
-      id: `menu:${m.key}`,
-      name: L(m.name) || L(m.label),
-      icon: m.icon || "fa-solid fa-gears",
-      hint: `Settings (${where(m.namespace)})`,
-      tier: TIER.settings,
-      html: L(m.hint),
-      actions: [["Open", () => new m.type().render(true)]],
-    });
-  }
-  for (const st of game.settings.settings.values()) {
-    if (
-      !st.config ||
-      !st.name ||
-      (st.scope === CONST.SETTING_SCOPES.WORLD && !canWorld)
-    )
-      continue;
-    const name = L(st.name),
-      value = game.settings.get(st.namespace, st.key);
-    const bool =
-      st.type === Boolean ||
-      st.type instanceof foundry.data.fields.BooleanField;
-    const open = [
-      "Open",
-      async () => {
-        const app = game.settings.sheet;
-        await app.render({ force: true });
-        app.search(name);
-      },
-    ];
-    const flip = bool &&
-      !st.requiresReload && [
-        value ? "Turn off" : "Turn on",
-        () => game.settings.set(st.namespace, st.key, !value),
-      ];
-    out.push({
-      id: `setting:${st.namespace}.${st.key}`,
-      name,
-      icon: "fa-solid fa-gear",
-      tier: TIER.settings,
-      html: L(st.hint),
-      hint: `${bool ? (value ? "On, setting" : "Off, setting") : "Setting"} (${where(st.namespace)})`,
-      actions: flip ? [flip, open] : [open],
-    });
-  }
-  return out;
-}
-
 // Компендиумы: у предметов и актёров — лёгкий индекс с нужными полями, сам документ грузим при открытии.
 // У журналов индекс страниц не отдаётся, поэтому журналы грузим целиком.
 // ponytail: грузим раз за сессию и не следим за правками компендиумов; ускорить первый запуск — кеш в IndexedDB.
@@ -377,37 +316,27 @@ function refreshLocal() {
   if (!stale && actor === localActor) return;
   stale = false;
   localActor = actor;
-  local = [...ownEntries(actor), ...worldEntries(), ...settingEntries()].map(
-    prep,
-  );
+  local = [...ownEntries(actor), ...worldEntries()].map(prep);
   const own = local.filter((e) => e.tier === TIER.own);
   covered = new Set(
     [...own.map((e) => e.source), ...own.map((e) => e.key)].filter(Boolean),
   );
 }
-for (const doc of [
-  "Actor",
-  "Item",
-  "JournalEntry",
-  "JournalEntryPage",
-  "Setting",
-]) {
+for (const doc of ["Actor", "Item", "JournalEntry", "JournalEntryPage"]) {
   for (const op of ["create", "update", "delete"])
     Hooks.on(op + doc, () => {
       stale = true;
     });
 }
-Hooks.on("clientSettingChanged", (key) => {
-  if (key !== `${ID}.history`) stale = true;
-});
 
-// История — по пользователю: client-настройка общая для браузера, а под одним браузером заходят разные учётки.
-// ponytail: только в этом браузере; общая для устройств — флаг пользователя, но это запись на сервер на каждый выбор.
-const recent = () => game.settings.get(ID, "history")[game.user.id] ?? [];
+// История — по актёру (мастер за Bob видит историю Bob), без персонажа — по пользователю.
+// ponytail: client-настройка, только в этом браузере; общая для устройств — флаг актёра, но это запись на сервер на каждый выбор.
+const whose = () => localActor?.uuid ?? game.user.id;
+const recent = () => game.settings.get(ID, "history")[whose()] ?? [];
 const saveRecent = (ids) =>
   game.settings.set(ID, "history", {
     ...game.settings.get(ID, "history"),
-    [game.user.id]: ids,
+    [whose()]: ids,
   });
 const remember = (id) =>
   saveRecent([id, ...recent().filter((x) => x !== id)].slice(0, RECENT));
@@ -479,6 +408,7 @@ function render() {
     ? ""
     : `<li class="note">No character: select a token or assign one in User Configuration</li>`;
   clearLink.hidden = !recent().length;
+  clearLink.parentElement.hidden = !results.length; // футер — только когда есть строки
   list.innerHTML =
     noActor +
     (results
@@ -555,7 +485,7 @@ Hooks.once("init", () => {
 Hooks.once("ready", () => {
   dialog = document.createElement("dialog");
   dialog.id = "lab-palette";
-  dialog.innerHTML = `<input type="text" placeholder="Search skills, spells, items, rules, settings" spellcheck="false" autocomplete="off">
+  dialog.innerHTML = `<input type="text" placeholder="Search skills, spells, items, rules" spellcheck="false" autocomplete="off">
     <ul></ul>
     <footer><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
   document.body.append(dialog);

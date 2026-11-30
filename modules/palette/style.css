@@ -39,5 +39,5 @@
 #lab-palette footer .link { height:auto; padding:0; border:0; font-size:11px; color:var(--sel); text-decoration:underline; }
 #lab-palette footer .link:hover { color:var(--text); }
 #lab-palette input::placeholder { color:var(--dim); opacity:0.6; }
-#lab-palette footer .link[hidden] { display:none; }
+#lab-palette footer[hidden], #lab-palette footer .link[hidden] { display:none; }
 #lab-palette ul:empty { display:none; }
