@@ -1,6 +1,7 @@
 import { match, variants, plain } from "./search.js";
 
-const ID = "lab-palette";
+// id — от старой панели бросков: у мастера модуль установлен по её manifest URL, так приходят обновления
+const ID = "lab-staart";
 
 // CSS ядро перезагружает само, на JS — перезагружаем страницу.
 Hooks.on("hotReload", ({ packageId, extension }) => {
@@ -20,7 +21,7 @@ const LIMIT = 50,
   RECENT_BONUS = 0.2;
 
 // Добавка к баллу совпадения по источнику. Точное имя из компендиума (≈1.1) обгоняет слабое совпадение
-// у себя (0.2…0.5 + 0.6), но любое хорошее совпадение у себя выше компендиума. Таблица — notes/palette.md.
+// у себя (0.2…0.5 + 0.6), но любое хорошее совпадение у себя выше компендиума. Таблица — notes/dicecast.md.
 const TIER = { own: 0.6, world: 0.3, pack: 0.1, bestiary: 0 };
 
 // Компендиумы, которые только засоряют выдачу; при правилах 2024 — ещё и паки SRD 5.1
@@ -694,7 +695,7 @@ Hooks.once("init", () => {
     default: false,
   });
   game.keybindings.register(ID, "open", {
-    name: "Open search palette",
+    name: "Open DiceCast",
     editable: [{ key: "KeyK", modifiers: ["Control"] }], // на Mac Control = Cmd
     onDown: () => {
       if (dialog) toggle();
@@ -717,7 +718,7 @@ Hooks.on("renderSceneControls", (app, el) => {
 
 Hooks.once("ready", () => {
   dialog = document.createElement("dialog");
-  dialog.id = "lab-palette";
+  dialog.id = "dicecast";
   dialog.innerHTML = `<header></header>
     <input type="text" autofocus placeholder="Roll, cast or attack: skills, saves, spells, weapons" spellcheck="false" autocomplete="off">
     <ul></ul>

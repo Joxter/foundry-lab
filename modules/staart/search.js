@@ -1,4 +1,4 @@
-// Поиск без Foundry — чтобы проверять в node: node modules/palette/search.test.mjs
+// Поиск без Foundry — чтобы проверять в node: node modules/staart/search.test.mjs
 
 const isWord = c => /[\p{L}\p{N}]/u.test(c);
 
@@ -56,7 +56,7 @@ export function typos(q, t, max) {
 
 // Запись e: lname — название, lsub — подпись (тип, школа, компендиум), ltext — описание; всё в нижнем регистре.
 // Хорошее совпадение по названию > все слова в подписи (0.3) > слабое по названию >
-// опечатка в названии (0.25 / 0.18) > все слова в описании (0.12). Таблица — notes/palette.md.
+// опечатка в названии (0.25 / 0.18) > все слова в описании (0.12). Таблица — notes/dicecast.md.
 export function match(e, q) {
   const words = q.split(/\s+/);
   const n = fuzzy(q, e.lname);

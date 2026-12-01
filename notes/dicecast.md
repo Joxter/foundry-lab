@@ -1,12 +1,12 @@
-# DiceCast (palette)
+# DiceCast
 
-Рабочее название проекта — **DiceCast**. В коде пока `modules/palette`, id `lab-palette`: переименуем,
-когда дойдёт до релиза.
+Код — `modules/staart`, id `lab-staart`: имя от старой панели бросков (она в `archive/staart`). Мастер поставил её
+по manifest URL `modules/staart/module.json` — по нему же теперь приходит DiceCast.
 
 ## Приоритеты выдачи
 
-Порядок строк = балл совпадения + добавка источника + добавка за недавнее. Числа — в `modules/palette/main.js`
-(`TIER`, `RECENT_BONUS`) и `modules/palette/search.js` (`fuzzy`, `match`).
+Порядок строк = балл совпадения + добавка источника + добавка за недавнее. Числа — в `modules/staart/main.js`
+(`TIER`, `RECENT_BONUS`) и `modules/staart/search.js` (`fuzzy`, `match`).
 
 ### Источники (`TIER`)
 

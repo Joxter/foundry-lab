@@ -7,7 +7,7 @@
 npm run new chat-filter   # modules/chat-filter из template/, симлинк в Data/modules/lab-chat-filter
 npm run link              # переподключить все (после клона)
 npm run drop chat-filter  # удалить
-npm run release palette   # выпустить версию модуля, см. ниже
+npm run release staart    # выпустить версию модуля, см. ниже
 ```
 
 npm-скрипты вызывают `./lab` (shell), его можно звать и напрямую. Нужен пакет — `npm i -D <пакет>`.
@@ -40,15 +40,15 @@ Foundry — приложение из `/Applications`. Node-сборка той 
 Обновления Foundry подтягивает по нему же.
 
 Модули:
-- `palette` (DiceCast) — поиск по Cmd/Ctrl+K (переназначается в Configure Controls) или кнопке с d20 в левой колонке: свой персонаж (выбранный токен
+- `staart` — DiceCast (папка и id от старой панели бросков: у мастера он стоит по её manifest URL). Поиск по Cmd/Ctrl+K (переназначается в Configure Controls) или кнопке с d20 в левой колонке: свой персонаж (выбранный токен
   или назначенный персонаж), мир, компендиумы. У строки кнопки действий (Cast, Attack, Damage, Info; Roll, Adv,
   Dis…): ↑↓ — строка, Tab / Shift+Tab — кнопка, Enter — нажать. Shift/Cmd — с преимуществом/помехой.
   Pin в футере — окно не закрывается и не мешает играть: выдача видна, только пока поиск в фокусе.
   Сверху статус персонажа (HP, AC, ячейки, оружие в руках, состояния, эффекты); мастер выбирает там, за кого играть.
-  Проверка поиска: `node modules/palette/search.test.mjs`.
+  Проверка поиска: `node modules/staart/search.test.mjs`.
 
 ## Архив
 
 `archive/<name>` — модули, которые больше не развиваем; в Foundry не подключаются (`npm run link` их не видит).
-- `staart` — панель бросков для Staart, заменена palette (DiceCast). Установленная у мастера версия
-  продолжает работать, но обновлений по manifest URL больше не будет: файл переехал.
+- `staart` — панель бросков для Staart. Её место в `modules/staart` и manifest URL занял DiceCast:
+  мастер получит его обновлением старого модуля.
