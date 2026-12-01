@@ -501,6 +501,19 @@ function pick(uuid) {
   input.focus();
 }
 
+const member = (x) => {
+  const hp = x.system.attributes?.hp,
+    pct = hp?.max ? Math.round((100 * Math.max(0, hp.value)) / hp.max) : 0;
+  const tip = [
+    x.name,
+    hp?.max ? `HP ${hp.value}/${hp.max}` : "",
+    ...x.appliedEffects.filter((e) => e.statuses.size).map((e) => e.name),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `<button class="member" data-pick="${x.uuid}" title="${esc(tip)}"><img src="${esc(x.img)}"><span style="--p:${pct}%"></span></button>`;
+};
+
 // Статус над поиском: кто (у мастера и у игрока с несколькими персонажами — выпадающий список), класс и уровень,
 // HP, AC, ячейки, оружие, состояния, эффекты. Игроку без персонажа — подсказка, где его взять.
 function renderStatus() {
@@ -510,7 +523,7 @@ function renderStatus() {
   if (a && !list.includes(a)) list.unshift(a); // токен монстра или чужой персонаж
   const who =
     game.user.isGM || list.length > 1
-      ? `<select>${a ? "" : `<option value="">No character</option>`}${list
+      ? `<select>${list
           .map(
             (x) =>
               `<option value="${x.uuid}"${x === a ? " selected" : ""}>${esc(x.name)}</option>`,
@@ -522,8 +535,12 @@ function renderStatus() {
     picked && a
       ? `<button class="x" title="Clear"><i class="fa-solid fa-xmark"></i></button>`
       : "";
+  // Никто не выбран: партия — портреты с полоской HP, имя, HP и состояния в подсказке, клик — выбрать.
+  // Игроку без единого персонажа — подсказка, где его назначить.
   if (!a) {
-    status.innerHTML = `<div class="who">${who}${game.user.isGM ? "" : "<small>Select a token or assign a character in User Configuration</small>"}</div>`;
+    status.innerHTML = list.length
+      ? `<div class="party">${list.map(member).join("")}</div>`
+      : `<div class="who"><small>Select a token or assign a character in User Configuration</small></div>`;
     return;
   }
   const classes = Object.values(a.classes ?? {})
@@ -727,6 +744,8 @@ Hooks.once("ready", () => {
   });
   status.addEventListener("click", (ev) => {
     if (ev.target.closest(".x")) pick(null);
+    const member = ev.target.closest("[data-pick]");
+    if (member) pick(member.dataset.pick);
     const uuid = ev.target.closest(".open")?.dataset.uuid;
     if (uuid) {
       done(); // иначе лист откроется под модальным окном
