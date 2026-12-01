@@ -300,14 +300,25 @@ let local = [],
   localActor = null,
   remote = [],
   covered = new Set();
-// Выбранный токен → назначенный персонаж → единственный свой персонаж (не у мастера: ему принадлежат все)
+// Кого можно выбрать в статусе: мастеру — персонажи игроков, игроку — свои
+const choices = () =>
+  game.actors.filter(
+    (a) =>
+      a.type === "character" &&
+      (game.user.isGM ? a.hasPlayerOwner : a.isOwner),
+  );
+// uuid персонажа, выбранного в статусе. Выделили токен — выбор сброшен: побеждает последнее явное действие.
+let picked = null;
+Hooks.on("controlToken", (t, on) => {
+  if (on) picked = null;
+});
+// Выбранный в статусе → выбранный токен → назначенный персонаж → единственный свой (не у мастера: ему принадлежат все)
 const actorNow = () => {
-  const own = game.user.isGM
-    ? []
-    : game.actors.filter((a) => a.type === "character" && a.isOwner);
+  const own = game.user.isGM ? [] : choices();
   return (
-    canvas?.tokens?.controlled?.[0]?.actor ??
-    game.user.character ??
+    (picked && fromUuidSync(picked)) ||
+    canvas?.tokens?.controlled?.[0]?.actor ||
+    game.user.character ||
     (own.length === 1 ? own[0] : null)
   );
 };
@@ -322,10 +333,18 @@ function refreshLocal() {
     [...own.map((e) => e.source), ...own.map((e) => e.key)].filter(Boolean),
   );
 }
-for (const doc of ["Actor", "Item", "JournalEntry", "JournalEntryPage"]) {
+// Статус дешёвый — его перерисовываем сразу, если окно открыто (HP после урона, ячейка после Cast)
+for (const doc of [
+  "Actor",
+  "Item",
+  "ActiveEffect",
+  "JournalEntry",
+  "JournalEntryPage",
+]) {
   for (const op of ["create", "update", "delete"])
     Hooks.on(op + doc, () => {
       stale = true;
+      if (dialog?.open) renderStatus();
     });
 }
 
@@ -338,6 +357,7 @@ const saveRecent = (ids) =>
     ...game.settings.get(ID, "history"),
     [whose()]: ids,
   });
+const forget = (id) => saveRecent(recent().filter((x) => x !== id));
 const remember = (id) =>
   saveRecent([id, ...recent().filter((x) => x !== id)].slice(0, RECENT));
 
@@ -393,6 +413,7 @@ const snippet = (e, w) => {
 };
 
 let dialog,
+  status,
   input,
   list,
   clearLink,
@@ -400,34 +421,102 @@ let dialog,
   sel = 0,
   act = 0; // выбранная строка и кнопка в ней
 
+// Сменить персонажа из статуса: свои записи пересобираются, история — уже его
+function pick(uuid) {
+  picked = uuid;
+  refreshLocal();
+  renderStatus();
+  render();
+  input.focus();
+}
+
+// Статус над поиском: кто (у мастера и у игрока с несколькими персонажами — выпадающий список), класс и уровень,
+// HP, AC, ячейки, оружие, состояния, эффекты. Игроку без персонажа — подсказка, где его взять.
+function renderStatus() {
+  const a = localActor,
+    s = a?.system,
+    list = choices();
+  if (a && !list.includes(a)) list.unshift(a); // токен монстра или чужой персонаж
+  const who =
+    game.user.isGM || list.length > 1
+      ? `<select>${a ? "" : `<option value="">No character</option>`}${list
+          .map(
+            (x) =>
+              `<option value="${x.uuid}"${x === a ? " selected" : ""}>${esc(x.name)}</option>`,
+          )
+          .join("")}</select>`
+      : `<b>${esc(a?.name ?? "")}</b>`;
+  // Крестик — снять выбор: снова выделенный токен или свой персонаж, у мастера без токена — никто
+  const unpick =
+    picked && a
+      ? `<button class="x" title="Clear"><i class="fa-solid fa-xmark"></i></button>`
+      : "";
+  if (!a) {
+    status.innerHTML = `<div class="who">${who}${game.user.isGM ? "" : "<small>Select a token or assign a character in User Configuration</small>"}</div>`;
+    return;
+  }
+  const classes = Object.values(a.classes ?? {})
+    .map((c) => `${c.name} ${c.system.levels}`)
+    .join(", ");
+  const hp = s.attributes?.hp,
+    ac = s.attributes?.ac?.value;
+  const slots = Object.entries(s.spells ?? {})
+    .filter(([, v]) => v.max > 0)
+    .map(
+      ([k, v]) =>
+        `<span class="slot" title="${k === "pact" ? "Pact slots" : `Level ${k.slice(5)} slots`}"><b>${k === "pact" ? "P" : k.slice(5)}</b>${"●".repeat(Math.max(0, v.value))}${"○".repeat(Math.max(0, v.max - v.value))}</span>`,
+    )
+    .join("");
+  // Маленькие иконки с подсказкой: оружие в руках, состояния (ослеплён, отравлен, концентрация), прочие эффекты (бафы)
+  // open — по клику открыть лист документа
+  const icons = (docs, open) =>
+    docs.length
+      ? `<span class="icons">${docs.map((d) => `<img src="${esc(d.img)}" title="${esc(d.name)}"${open ? ` class="open" data-uuid="${d.uuid}"` : ""}>`).join("")}</span>`
+      : "";
+  // В V14 temporaryEffects — только с длительностью, а состояния из HUD токена обычно без неё.
+  // Постоянные эффекты предметов (доспех, черты) не показываем.
+  const fx = a.appliedEffects.filter((e) => e.statuses.size || e.isTemporary);
+  status.innerHTML = `<img src="${esc(a.img)}">
+    <div class="who"><span>${who}${unpick}</span><small>${esc(classes || actorHint(a))}</small></div>
+    <div class="stats">
+      ${hp?.max ? `<span class="hp" style="--p:${Math.round((100 * Math.max(0, hp.value)) / hp.max)}%">HP ${hp.value}/${hp.max}${hp.temp ? ` +${hp.temp}` : ""}</span>` : ""}
+      ${ac != null ? `<span>AC ${ac}</span>` : ""}
+      ${slots}
+      ${icons(
+        a.itemTypes.weapon.filter((w) => w.system.equipped),
+        true,
+      )}
+      ${icons(fx.filter((e) => e.statuses.size))}
+      ${icons(fx.filter((e) => !e.statuses.size))}
+    </div>`;
+}
+
 function render() {
   const q = input.value.trim();
   results = search(q);
   sel = act = 0;
-  const noActor = localActor
-    ? ""
-    : `<li class="note">No character: select a token or assign one in User Configuration</li>`;
-  clearLink.hidden = !recent().length;
+  const rec = new Set(recent());
+  clearLink.hidden = !rec.size;
   clearLink.parentElement.hidden = !results.length; // футер — только когда есть строки
   list.innerHTML =
-    noActor +
-    (results
+    results
       .map(
         ({ e, m }, i) => `<li data-i="${i}"${i ? "" : ' class="sel"'}>
     ${e.icon ? `<i class="${esc(e.icon)}"></i>` : `<img src="${esc(e.img ?? "icons/svg/book.svg")}" loading="lazy">`}
     <div class="name">${mark(e.name, m?.hits)}${m?.snip ? `<small>${snippet(e, m.snip)}</small>` : ""}</div>
     <span class="hint">${esc(e.hint ?? "")}</span>
     ${e.actions.map(([label], b) => `<button tabindex="-1" data-b="${b}"${i || b ? "" : ' class="on"'}>${label}</button>`).join("")}
+    <button tabindex="-1" class="forget"${rec.has(e.id) ? "" : " disabled"} title="Remove from history"><i class="fa-solid fa-xmark"></i></button>
   </li>`,
       )
-      .join("") || (q ? `<li class="note">Nothing found</li>` : ""));
+      .join("") || (q ? `<li class="note">Nothing found</li>` : "");
 }
 
 // Подсветка выбранной строки и кнопки в ней
 function paint(on) {
   const row = list.querySelector(`li[data-i="${sel}"]`);
   row.classList.toggle("sel", on);
-  row.querySelectorAll("button")[act].classList.toggle("on", on);
+  row.querySelectorAll("button[data-b]")[act].classList.toggle("on", on);
   if (on) row.scrollIntoView({ block: "nearest" });
 }
 
@@ -456,6 +545,7 @@ function run(e, i, ev) {
 function toggle() {
   if (dialog.open) return dialog.close();
   refreshLocal();
+  renderStatus();
   dialog.showModal();
   render();
   loadPacks().then((r) => {
@@ -485,11 +575,23 @@ Hooks.once("init", () => {
 Hooks.once("ready", () => {
   dialog = document.createElement("dialog");
   dialog.id = "lab-palette";
-  dialog.innerHTML = `<input type="text" placeholder="Search skills, spells, items, rules" spellcheck="false" autocomplete="off">
+  dialog.innerHTML = `<header></header>
+    <input type="text" autofocus placeholder="Search skills, spells, items, rules" spellcheck="false" autocomplete="off">
     <ul></ul>
     <footer><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
   document.body.append(dialog);
-  [input, list] = dialog.children;
+  [status, input, list] = dialog.children;
+  status.addEventListener("change", (ev) => {
+    pick(ev.target.value || null);
+  });
+  status.addEventListener("click", (ev) => {
+    if (ev.target.closest(".x")) pick(null);
+    const uuid = ev.target.closest(".open")?.dataset.uuid;
+    if (uuid) {
+      dialog.close(); // лист откроется под модальным окном
+      fromUuidSync(uuid)?.sheet.render(true);
+    }
+  });
   clearLink = dialog.querySelector("footer .link");
   clearLink.addEventListener("click", async () => {
     await saveRecent([]);
@@ -518,7 +620,13 @@ Hooks.once("ready", () => {
   list.addEventListener("click", (ev) => {
     const li = ev.target.closest("li[data-i]");
     if (!li) return;
-    const b = ev.target.closest("button");
+    // крестик — убрать из истории (только мышью: Tab ходит по кнопкам действий)
+    if (ev.target.closest(".forget"))
+      return forget(results[li.dataset.i].e.id).then(() => {
+        render();
+        input.focus();
+      });
+    const b = ev.target.closest("button[data-b]");
     run(results[li.dataset.i].e, b ? Number(b.dataset.b) : 0, ev); // клик по строке — первая кнопка
   });
   dialog.addEventListener(

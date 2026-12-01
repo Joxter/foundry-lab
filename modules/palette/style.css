@@ -41,3 +41,31 @@
 #lab-palette input::placeholder { color:var(--dim); opacity:0.6; }
 #lab-palette footer[hidden], #lab-palette footer .link[hidden] { display:none; }
 #lab-palette ul:empty { display:none; }
+/* статус персонажа над поиском */
+#lab-palette header { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); color:var(--dim); font-size:12px; }
+#lab-palette header > img { width:32px; height:32px; }
+#lab-palette header .who { display:flex; flex-direction:column; min-width:0; }
+#lab-palette header .who b, #lab-palette header select { color:var(--text); font-size:13px; font-weight:bold; }
+#lab-palette header small { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lab-palette header select { all:unset; cursor:pointer; border-bottom:1px dashed var(--edge); }
+#lab-palette header select:hover { border-color:var(--sel); }
+#lab-palette header option { background:var(--bg); color:var(--text); }
+#lab-palette header .stats { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px 10px; }
+#lab-palette header .stats b { color:var(--text); margin-right:2px; }
+#lab-palette header .hp {
+  padding:1px 6px; border:1px solid var(--edge); border-radius:3px; color:var(--text);
+  background:linear-gradient(90deg, #7a2e2e var(--p), transparent var(--p));
+}
+#lab-palette header .slot { letter-spacing:1px; }
+/* группы иконок: оружие, состояния, эффекты; между группами — общий gap */
+#lab-palette header .icons { display:flex; gap:2px; }
+#lab-palette header .icons img { width:20px; height:20px; }
+#lab-palette header .who > span { display:flex; align-items:center; gap:4px; }
+#lab-palette header .x { height:auto; padding:0 3px; border:0; color:var(--dim); font-size:11px; }
+#lab-palette header .x:hover { color:var(--sel); }
+#lab-palette header .icons img.open { cursor:pointer; }
+#lab-palette header .icons img.open:hover { outline:1px solid var(--sel); }
+/* убрать из истории: место есть у каждой строки, чтобы кнопки стояли ровно; у не-истории — пустое */
+#lab-palette li .forget { height:auto; padding:0 2px; border:0; color:var(--dim); font-size:11px; }
+#lab-palette li .forget:hover { color:var(--sel); }
+#lab-palette li .forget:disabled { visibility:hidden; }
