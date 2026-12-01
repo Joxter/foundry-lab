@@ -89,6 +89,36 @@ const pageEntry = (p, tier, hint) => ({
   actions: [info(p.uuid)],
 });
 
+// Sneak Attack: оружие finesse или дальнобойное
+const canSneak = (item) =>
+  item.system.properties.has("fin") || item.system.attackType === "ranged";
+
+// Кнопки атаки оружием: Attack, Damage, Crit. dice — добавочные кости (Sneak Attack) тем же типом урона,
+// отдельным броском в том же сообщении; after — активность после урона (Cunning Strike: карточка со спасом цели).
+// Attack оставляет палитру открытой и выбирает следующую кнопку: Damage, на натуральной 20 — Crit.
+function strike(item, atk, dice, after) {
+  const hit = async (crit) => {
+    const type = [...item.system.damage.base.types][0];
+    const rolls = dice
+      ? [{ parts: [dice], data: atk.getRollData(), options: { type, types: [type] } }] // data обязательно, см. staart
+      : [];
+    await atk.rollDamage({ isCritical: crit, rolls }, NO_DIALOG);
+    await after?.use({}, NO_DIALOG);
+  };
+  return [
+    [
+      "Attack",
+      async (m) =>
+        (await atk.rollAttack(adv(m), NO_DIALOG))?.[0]?.isCritical
+          ? "Crit"
+          : "Damage",
+      true,
+    ],
+    ["Damage", () => hit(false)],
+    ["Crit", () => hit(true)],
+  ];
+}
+
 // Свой персонаж: броски d20, затем все предметы (инвентарь, умения, спелы)
 function ownEntries(actor) {
   if (!actor?.system?.abilities) return [];
@@ -159,6 +189,15 @@ function ownEntries(actor) {
     actions: [["Roll", () => actor.rollHitDie({}, NO_DIALOG)]],
   });
 
+  // Своя строка-вариант предмета: оружие + Sneak Attack, активность умения
+  const own = (id, name, hint, item, actions) =>
+    out.push({ id, name, hint, img: item.img, tier: TIER.own, actions });
+  // Кости Sneak Attack и умение Cunning Strike (плут 5+), если есть
+  const sneak = s.scale?.rogue?.["sneak-attack"];
+  const cunning = actor.itemTypes.feat.find(
+    (i) => i.system.identifier === "cunning-strike",
+  );
+
   // Спел, выданный умением (Mage Hand от Legerdemain), лежит рядом с обычной копией. Оставляем выданную,
   // обычную прячем — как в staart.
   const cachedFor = (i) => !!i.getFlag("dnd5e", "cachedFor");
@@ -175,13 +214,41 @@ function ownEntries(actor) {
     const acts = item.system.activities;
     const atk = acts?.getByType("attack")[0];
     const dmg = atk ?? acts?.find((a) => a.damage?.parts?.length);
-    const actions = [];
-    if (acts?.size)
-      actions.push([item.type === "spell" ? "Cast" : "Use", () => item.use()]);
-    if (atk)
-      actions.push(["Attack", (m) => atk.rollAttack(adv(m), NO_DIALOG), true]);
-    if (dmg) actions.push(["Damage", () => dmg.rollDamage({}, NO_DIALOG)]);
-    actions.push(["Info", () => item.sheet.render(true)]);
+    const sheet = ["Info", () => item.sheet.render(true)];
+    let actions = [];
+    if (item.type === "weapon" && atk) {
+      // Оружие: Use = та же атака, но с диалогом, поэтому вместо неё Crit
+      actions = strike(item, atk);
+      if (sneak && canSneak(item)) {
+        const dice = `${sneak.number}d${sneak.faces}`;
+        own(`${item.uuid}#sneak`, `${item.name} + Sneak Attack`, `Sneak Attack ${dice}`, item, strike(item, atk, dice));
+        // Cunning Strike стоит кость Sneak Attack; эффект — активность с тем же именем на умении
+        for (const name of cunning ? ["Poison", "Trip", "Withdraw"] : []) {
+          const effect = cunning.system.activities.find((a) => a.name === name);
+          const less = `${sneak.number - 1}d${sneak.faces}`;
+          if (effect)
+            own(`${item.uuid}#sneak-${name}`, `${item.name} + Sneak Attack + ${name}`, `Sneak Attack ${less}, Cunning Strike`, item, strike(item, atk, less, effect));
+        }
+      }
+    } else {
+      if (acts?.size)
+        actions.push([item.type === "spell" ? "Cast" : "Use", () => item.use()]);
+      if (atk)
+        actions.push([
+          "Attack",
+          async (m) => (await atk.rollAttack(adv(m), NO_DIALOG)) && "Damage",
+          true,
+        ]);
+      if (dmg) actions.push(["Damage", () => dmg.rollDamage({}, NO_DIALOG)]);
+    }
+    actions.push(sheet);
+    // Несколько активностей (Cunning Action: Dash, Disengage, Hide) — у каждой своя строка: «Hide (Cunning Action)»
+    if (item.type !== "spell" && acts?.size > 1)
+      for (const a of acts)
+        own(`${item.uuid}#${a.id}`, `${a.name} (${item.name})`, L(CONFIG.DND5E.activityActivationTypes[a.activation?.type]?.label), item, [
+          ["Use", () => a.use()],
+          sheet,
+        ]);
     out.push({
       ...docEntry(
         item,
@@ -311,6 +378,10 @@ const choices = () =>
 let picked = null;
 Hooks.on("controlToken", (t, on) => {
   if (on) picked = null;
+  if (dialog?.open) {
+    refreshLocal();
+    renderStatus();
+  }
 });
 // Выбранный в статусе → выбранный токен → назначенный персонаж → единственный свой (не у мастера: ему принадлежат все)
 const actorNow = () => {
@@ -476,7 +547,7 @@ function renderStatus() {
   // В V14 temporaryEffects — только с длительностью, а состояния из HUD токена обычно без неё.
   // Постоянные эффекты предметов (доспех, черты) не показываем.
   const fx = a.appliedEffects.filter((e) => e.statuses.size || e.isTemporary);
-  status.innerHTML = `<img src="${esc(a.img)}">
+  status.innerHTML = `<img src="${esc(a.img)}" class="open" data-uuid="${a.uuid}" title="Open sheet">
     <div class="who"><span>${who}${unpick}</span><small>${esc(classes || actorHint(a))}</small></div>
     <div class="stats">
       ${hp?.max ? `<span class="hp" style="--p:${Math.round((100 * Math.max(0, hp.value)) / hp.max)}%">HP ${hp.value}/${hp.max}${hp.temp ? ` +${hp.temp}` : ""}</span>` : ""}
@@ -497,7 +568,7 @@ function render() {
   sel = act = 0;
   const rec = new Set(recent());
   clearLink.hidden = !rec.size;
-  clearLink.parentElement.hidden = !results.length; // футер — только когда есть строки
+  clearLink.parentElement.hidden = !results.length && !pinned(); // футер — когда есть строки; у закреплённого всегда (там Pin)
   list.innerHTML =
     results
       .map(
@@ -534,19 +605,30 @@ function move(dRow, dAct) {
 }
 
 // Enter или клик по кнопке. Shift — с преимуществом, Ctrl/Cmd — с помехой (для Roll и Attack).
-function run(e, i, ev) {
+// keep-действие может вернуть подпись следующей кнопки — её и выбираем (Attack → Damage или Crit).
+async function run(e, i, ev) {
   const [, fn, keep] = e.actions[i];
   remember(e.id);
   if (keep) input.focus();
-  else dialog.close();
-  fn(modeOf(ev));
+  else done();
+  const next = await fn(modeOf(ev));
+  const row = results.findIndex((r) => r.e === e),
+    b = e.actions.findIndex(([label]) => label === next);
+  if (!keep || !dialog.open || row < 0 || b < 0) return;
+  paint(false);
+  sel = row;
+  act = b;
+  paint(true);
 }
 
-function toggle() {
-  if (dialog.open) return dialog.close();
+// Закреплённое окно (Pin): не модальное, не закрывается; поиск и статус видны всегда,
+// выдача — только пока поле в фокусе (CSS :focus-within).
+const pinned = () => game.settings.get(ID, "pinned");
+
+// Свежие записи, статус и выдача: при открытии, у закреплённого — при каждом фокусе поиска
+function refresh() {
   refreshLocal();
   renderStatus();
-  dialog.showModal();
   render();
   loadPacks().then((r) => {
     if (r === remote) return;
@@ -555,12 +637,44 @@ function toggle() {
   });
 }
 
+// Хоткей и кнопка слева. Закреплённое не закрываем — только переходим к поиску.
+function toggle() {
+  if (pinned()) return input.focus();
+  if (dialog.open) return dialog.close();
+  dialog.showModal();
+  refresh();
+}
+
+// Действие выполнено: обычное окно закрывается, закреплённое сворачивается до поиска и статуса
+function done() {
+  if (!pinned()) return dialog.close();
+  input.value = "";
+  input.blur();
+}
+
+async function setPin(on) {
+  await game.settings.set(ID, "pinned", on);
+  dialog.close(); // модальность меняется только переоткрытием
+  input.value = ""; // событие close очистит поле позже, уже после новой выдачи
+  dialog.classList.toggle("pinned", on);
+  if (on) dialog.show();
+  else dialog.showModal();
+  input.focus();
+  refresh();
+}
+
 Hooks.once("init", () => {
   game.settings.register(ID, "history", {
     scope: "client",
     config: false,
     type: Object,
     default: {},
+  });
+  game.settings.register(ID, "pinned", {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
   });
   game.keybindings.register(ID, "open", {
     name: "Open search palette",
@@ -572,15 +686,42 @@ Hooks.once("init", () => {
   });
 });
 
+// Кнопка в левой колонке (слои сцены) — открыть палитру мышью. Не через getSceneControlButtons: там пункт = слой,
+// клик по нему переключил бы инструменты. Колонка перерисовывается целиком — добавляем после каждой отрисовки.
+// ponytail: иконка-заглушка, своя — когда будет
+Hooks.on("renderSceneControls", (app, el) => {
+  const menu = el.querySelector("#scene-controls-layers");
+  if (!menu || menu.querySelector(`.${ID}`)) return;
+  const li = document.createElement("li");
+  li.innerHTML = `<button type="button" class="control ui-control icon fa-solid fa-dice-d20 ${ID}" data-tooltip="DiceCast" aria-label="DiceCast"></button>`;
+  li.firstChild.addEventListener("click", () => dialog && toggle());
+  menu.append(li);
+});
+
 Hooks.once("ready", () => {
   dialog = document.createElement("dialog");
   dialog.id = "lab-palette";
   dialog.innerHTML = `<header></header>
-    <input type="text" autofocus placeholder="Search skills, spells, items, rules" spellcheck="false" autocomplete="off">
+    <input type="text" autofocus placeholder="Roll, cast or attack: skills, saves, spells, weapons" spellcheck="false" autocomplete="off">
     <ul></ul>
-    <footer><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
+    <footer><label class="pin"><input type="checkbox" tabindex="-1"> Pin</label><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
   document.body.append(dialog);
   [status, input, list] = dialog.children;
+  const pin = dialog.querySelector(".pin input");
+  // Закреплено с прошлого раза — показываем сразу, но без фокуса (до подписки на focus: не грузить компендиумы при входе)
+  if (pinned()) {
+    pin.checked = true;
+    dialog.classList.add("pinned");
+    refreshLocal();
+    renderStatus();
+    dialog.show();
+    input.blur();
+  }
+  pin.addEventListener("change", () => setPin(pin.checked));
+  input.addEventListener("focus", () => pinned() && refresh());
+  // Клик по выдаче и футеру не забирает фокус у поиска — иначе закреплённое окно свернётся раньше клика
+  for (const el of [list, dialog.querySelector("footer")])
+    el.addEventListener("mousedown", (ev) => ev.preventDefault());
   status.addEventListener("change", (ev) => {
     pick(ev.target.value || null);
   });
@@ -588,7 +729,7 @@ Hooks.once("ready", () => {
     if (ev.target.closest(".x")) pick(null);
     const uuid = ev.target.closest(".open")?.dataset.uuid;
     if (uuid) {
-      dialog.close(); // лист откроется под модальным окном
+      done(); // иначе лист откроется под модальным окном
       fromUuidSync(uuid)?.sheet.render(true);
     }
   });
@@ -605,7 +746,17 @@ Hooks.once("ready", () => {
     if (ev.code === "KeyK" && (ev.ctrlKey || ev.metaKey)) {
       // Foundry не видит горячих клавиш в поле ввода
       ev.preventDefault();
-      dialog.close();
+      if (pinned()) input.blur();
+      else dialog.close();
+    } else if (ev.key === "Escape" && pinned()) {
+      input.blur(); // у не модального окна Esc сам ничего не делает
+    } else if (
+      (ev.key === "ArrowLeft" || ev.key === "ArrowRight") &&
+      !input.value
+    ) {
+      // поле пустое — курсор двигать некуда, стрелки ходят по кнопкам
+      ev.preventDefault();
+      move(0, ev.key === "ArrowRight" ? 1 : -1);
     } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
       move(ev.key === "ArrowDown" ? 1 : -1, 0);
@@ -631,7 +782,7 @@ Hooks.once("ready", () => {
   });
   dialog.addEventListener(
     "click",
-    (ev) => ev.target === dialog && dialog.close(),
+    (ev) => ev.target === dialog && !pinned() && dialog.close(),
   ); // клик по фону
   dialog.addEventListener("close", () => {
     input.value = "";

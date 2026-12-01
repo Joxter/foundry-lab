@@ -3,12 +3,12 @@
   --bg:var(--color-cool-5); --line:var(--color-cool-4); --edge:var(--color-cool-3);
   --text:var(--color-light-2); --dim:var(--color-light-5);
   --sel-bg:color-mix(in srgb, var(--color-light-3) 12%, var(--color-cool-5)); --sel:#e3c25a;
-  position:fixed; inset:12vh auto auto 50%; translate:-50% 0; margin:0; padding:0;
+  position:fixed; inset:16px auto auto 50%; /* отступ как у колонки Foundry слева */ translate:-50% 0; margin:0; padding:0;
   width:min(640px, 90vw); border:1px solid var(--edge); border-radius:8px;
   background:var(--bg); color:var(--text); font-size:13px; line-height:1.25; box-shadow:0 10px 40px #000a;
 }
 #lab-palette::backdrop { background:#0006; }
-#lab-palette input {
+#lab-palette > input {
   all:unset; box-sizing:border-box; display:block; width:100%; height:44px; padding:0 14px;
   font-size:16px; color:var(--text); border-bottom:1px solid var(--line);
 }
@@ -38,7 +38,7 @@
 #lab-palette footer span { margin-left:auto; }
 #lab-palette footer .link { height:auto; padding:0; border:0; font-size:11px; color:var(--sel); text-decoration:underline; }
 #lab-palette footer .link:hover { color:var(--text); }
-#lab-palette input::placeholder { color:var(--dim); opacity:0.6; }
+#lab-palette > input::placeholder { color:var(--dim); opacity:0.6; }
 #lab-palette footer[hidden], #lab-palette footer .link[hidden] { display:none; }
 #lab-palette ul:empty { display:none; }
 /* статус персонажа над поиском */
@@ -69,3 +69,13 @@
 #lab-palette li .forget { height:auto; padding:0 2px; border:0; color:var(--dim); font-size:11px; }
 #lab-palette li .forget:hover { color:var(--sel); }
 #lab-palette li .forget:disabled { visibility:hidden; }
+/* портрет — открыть лист */
+#lab-palette header > img.open { cursor:pointer; border-radius:3px; }
+#lab-palette header > img.open:hover { outline:1px solid var(--sel); }
+/* Pin: окно не модальное, над окнами Foundry, но под подсказками; выдача и футер — только пока поиск в фокусе */
+#lab-palette.pinned { z-index:calc(var(--z-index-tooltip) - 1); }
+#lab-palette.pinned:not(:focus-within) :is(ul, footer) { display:none; }
+#lab-palette.pinned:not(:focus-within) > input { border-bottom:0; } /* иначе под поиском торчит линия */
+#lab-palette footer .pin { display:flex; align-items:center; gap:4px; cursor:pointer; }
+/* галочку Foundry рисует ::before размером --checkbox-size, сам input — того же размера */
+#lab-palette footer .pin input { --checkbox-size:12px; margin:0; width:var(--checkbox-size); height:var(--checkbox-size); }
