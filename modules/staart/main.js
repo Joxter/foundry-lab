@@ -697,19 +697,33 @@ Hooks.once("init", () => {
   game.keybindings.register(ID, "open", {
     name: "Open DiceCast",
     editable: [{ key: "KeyK", modifiers: ["Control"] }], // на Mac Control = Cmd
-    onDown: () => {
-      if (dialog) toggle();
-      return true;
-    },
+    // Не у нас — клавиша свободна для других
+    onDown: () => !!dialog && (toggle(), true),
   });
 });
+
+// Модуль стоит у всего стола (его включает мастер), а работает пока только у одного игрока —
+// владельца плута 6+ уровня (персонаж переименовывается, поэтому не по имени). Мастеру — нет: ему принадлежат все.
+// В тестовом мире — всегда. ponytail: опознание по классу; второй такой плут за столом — тоже получит, тогда список user id.
+const TEST_WORLD = "test-dnd-5e";
+let on;
+const enabled = () =>
+  (on ??=
+    game.world.id === TEST_WORLD ||
+    (!game.user.isGM &&
+      game.actors.some(
+        (a) =>
+          a.type === "character" &&
+          a.isOwner &&
+          a.classes?.rogue?.system.levels >= 6,
+      )));
 
 // Кнопка в левой колонке (слои сцены) — открыть палитру мышью. Не через getSceneControlButtons: там пункт = слой,
 // клик по нему переключил бы инструменты. Колонка перерисовывается целиком — добавляем после каждой отрисовки.
 // ponytail: иконка-заглушка, своя — когда будет
 Hooks.on("renderSceneControls", (app, el) => {
   const menu = el.querySelector("#scene-controls-layers");
-  if (!menu || menu.querySelector(`.${ID}`)) return;
+  if (!enabled() || !menu || menu.querySelector(`.${ID}`)) return;
   const li = document.createElement("li");
   li.innerHTML = `<button type="button" class="control ui-control icon fa-solid fa-dice-d20 ${ID}" data-tooltip="DiceCast" aria-label="DiceCast"></button>`;
   li.firstChild.addEventListener("click", () => dialog && toggle());
@@ -717,6 +731,7 @@ Hooks.on("renderSceneControls", (app, el) => {
 });
 
 Hooks.once("ready", () => {
+  if (!enabled()) return; // у остальных — ни окна, ни кнопки, ни хоткея
   dialog = document.createElement("dialog");
   dialog.id = "dicecast";
   dialog.innerHTML = `<header></header>
