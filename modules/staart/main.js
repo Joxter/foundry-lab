@@ -670,6 +670,36 @@ function done() {
   input.blur();
 }
 
+// Место окна — левый верхний угол; за край экрана не пускает CSS (и после изменения размера окна браузера)
+function place({ x, y }) {
+  dialog.style.setProperty("--x", `${x}px`);
+  dialog.style.setProperty("--y", `${y}px`);
+  dialog.classList.add("moved");
+}
+
+// Перетаскивание за точки в углу. Запоминаем то место, где окно оказалось на самом деле, с учётом краёв.
+function draggable(grip) {
+  let dx, dy;
+  grip.addEventListener("mousedown", (ev) => ev.preventDefault()); // не забирать фокус у поиска
+  grip.addEventListener("pointerdown", (ev) => {
+    if (ev.button) return;
+    const r = dialog.getBoundingClientRect();
+    dx = ev.clientX - r.left;
+    dy = ev.clientY - r.top;
+    grip.setPointerCapture(ev.pointerId);
+  });
+  grip.addEventListener("pointermove", (ev) => {
+    if (grip.hasPointerCapture(ev.pointerId))
+      place({ x: ev.clientX - dx, y: ev.clientY - dy });
+  });
+  grip.addEventListener("lostpointercapture", () => {
+    if (!dialog.open || !dialog.classList.contains("moved")) return; // закрыто на ходу или просто клик
+    const { left: x, top: y } = dialog.getBoundingClientRect();
+    place({ x, y });
+    game.settings.set(ID, "position", { x, y });
+  });
+}
+
 async function setPin(on) {
   await game.settings.set(ID, "pinned", on);
   dialog.close(); // модальность меняется только переоткрытием
@@ -693,6 +723,13 @@ Hooks.once("init", () => {
     config: false,
     type: Boolean,
     default: false,
+  });
+  // {x, y}; пусто — по центру сверху, пока окно не двигали
+  game.settings.register(ID, "position", {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {},
   });
   game.keybindings.register(ID, "open", {
     name: "Open DiceCast",
@@ -737,8 +774,12 @@ Hooks.once("ready", () => {
   dialog.innerHTML = `<header></header>
     <input type="text" autofocus placeholder="Roll, cast or attack: skills, saves, spells, weapons" spellcheck="false" autocomplete="off">
     <ul></ul>
-    <footer><label class="pin"><input type="checkbox" tabindex="-1"> Pin</label><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
+    <footer><label class="pin"><input type="checkbox" tabindex="-1"> Pin</label><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>
+    <i class="grip fa-solid fa-grip-dots-vertical" title="Move"></i>`;
   document.body.append(dialog);
+  draggable(dialog.querySelector(".grip"));
+  const position = game.settings.get(ID, "position");
+  if ("x" in position) place(position);
   [status, input, list] = dialog.children;
   const pin = dialog.querySelector(".pin input");
   // Закреплено с прошлого раза — показываем сразу, но без фокуса (до подписки на focus: не грузить компендиумы при входе)
