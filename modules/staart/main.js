@@ -670,6 +670,15 @@ function done() {
   input.blur();
 }
 
+// Закреплённое — в одной стопке с окнами Foundry: клик или фокус выводит его вперёд, клик по листу — лист.
+// Обычному не нужно: модальное и так выше всей страницы.
+// ponytail: _maxZ в Foundry внутренний, публичного счётчика нет; сломается — вернуть z-index в CSS.
+function front() {
+  if (!pinned()) return;
+  dialog.style.zIndex = ++foundry.applications.api.ApplicationV2._maxZ;
+  ui.activeWindow = null; // иначе последний активный лист считает себя передним и по клику не поднимется
+}
+
 // Место окна — левый верхний угол; за край экрана не пускает CSS (и после изменения размера окна браузера)
 function place({ x, y }) {
   dialog.style.setProperty("--x", `${x}px`);
@@ -792,6 +801,8 @@ Hooks.once("ready", () => {
     input.blur();
   }
   pin.addEventListener("change", () => setPin(pin.checked));
+  dialog.addEventListener("pointerdown", front);
+  dialog.addEventListener("focusin", front); // Cmd+K и кнопка слева
   input.addEventListener("focus", () => pinned() && refresh());
   // Клик по выдаче и футеру не забирает фокус у поиска — иначе закреплённое окно свернётся раньше клика
   for (const el of [list, dialog.querySelector("footer")])

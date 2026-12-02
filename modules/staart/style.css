@@ -84,8 +84,8 @@
 /* портрет — открыть лист */
 #dicecast header > img.open { cursor:pointer; border-radius:3px; }
 #dicecast header > img.open:hover { outline:1px solid var(--sel); }
-/* Pin: окно не модальное, над окнами Foundry, но под подсказками; выдача и футер — только пока поиск в фокусе */
-#dicecast.pinned { z-index:calc(var(--z-index-tooltip) - 1); }
+/* Pin: окно не модальное, дальше z-index ведёт front() в main.js вместе с окнами Foundry; выдача и футер — только пока поиск в фокусе */
+#dicecast.pinned { z-index:var(--z-index-window); }
 #dicecast.pinned:not(:focus-within) :is(ul, footer) { display:none; }
 #dicecast.pinned:not(:focus-within) > input { border-bottom:0; } /* иначе под поиском торчит линия */
 #dicecast footer .pin { display:flex; align-items:center; gap:4px; cursor:pointer; }
