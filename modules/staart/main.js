@@ -771,16 +771,16 @@ Hooks.once("ready", () => {
   if (!enabled()) return; // у остальных — ни окна, ни кнопки, ни хоткея
   dialog = document.createElement("dialog");
   dialog.id = "dicecast";
-  dialog.innerHTML = `<header></header>
+  dialog.innerHTML = `<div class="top"><header></header><i class="grip fa-solid fa-grip-dots-vertical" title="Move"></i></div>
     <input type="text" autofocus placeholder="Roll, cast or attack: skills, saves, spells, weapons" spellcheck="false" autocomplete="off">
     <ul></ul>
-    <footer><label class="pin"><input type="checkbox" tabindex="-1"> Pin</label><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>
-    <i class="grip fa-solid fa-grip-dots-vertical" title="Move"></i>`;
+    <footer><label class="pin"><input type="checkbox" tabindex="-1"> Pin</label><button class="link" tabindex="-1">Clear history</button><span>Tab — next action</span></footer>`;
   document.body.append(dialog);
   draggable(dialog.querySelector(".grip"));
   const position = game.settings.get(ID, "position");
   if ("x" in position) place(position);
-  [status, input, list] = dialog.children;
+  [, input, list] = dialog.children;
+  status = dialog.querySelector("header");
   const pin = dialog.querySelector(".pin input");
   // Закреплено с прошлого раза — показываем сразу, но без фокуса (до подписки на focus: не грузить компендиумы при входе)
   if (pinned()) {
